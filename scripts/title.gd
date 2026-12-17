@@ -29,7 +29,7 @@ func _ready() -> void:
 		sprites.append(s)
 		_label(ui, ["MAX", "VAL"][i], Vector2(160 + i * 80, 194), 8, Color.WHITE, 80)
 	arrow = _label(ui, "▼", Vector2(0, 116), 8, Color(1.0, 0.86, 0.3), 16)
-	_label(ui, "◄ ► ESCOLHER    ENTER COMEÇAR", Vector2(0, 220), 8, Color(0.85, 0.9, 1.0))
+	_label(ui, "< > ESCOLHER    ENTER COMEÇAR", Vector2(0, 220), 8, Color(0.85, 0.9, 1.0))
 	_label(ui, "SETAS ANDAR   ESPAÇO PULAR   J ATIRAR", Vector2(0, 240), 8, Color(0.7, 0.8, 0.95))
 	_label(ui, "Q TROCAR ARMA   ESC PAUSA", Vector2(0, 254), 8, Color(0.7, 0.8, 0.95))
 
