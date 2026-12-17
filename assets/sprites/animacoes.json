@@ -1,0 +1,371 @@
+{
+ "max/idle": {
+  "arquivo": "spritesheets/max_idle.png",
+  "frame_w": 35,
+  "frame_h": 51,
+  "frames": 4,
+  "fps": 6,
+  "anchor_x": 13,
+  "loop": true
+ },
+ "max/correr": {
+  "arquivo": "spritesheets/max_correr.png",
+  "frame_w": 41,
+  "frame_h": 49,
+  "frames": 6,
+  "fps": 12,
+  "anchor_x": 19,
+  "loop": true
+ },
+ "max/pular": {
+  "arquivo": "spritesheets/max_pular.png",
+  "frame_w": 36,
+  "frame_h": 49,
+  "frames": 4,
+  "fps": 8,
+  "anchor_x": 17,
+  "loop": false
+ },
+ "max/atirar": {
+  "arquivo": "spritesheets/max_atirar.png",
+  "frame_w": 55,
+  "frame_h": 49,
+  "frames": 4,
+  "fps": 14,
+  "anchor_x": 22,
+  "loop": true
+ },
+ "val/idle": {
+  "arquivo": "spritesheets/val_idle.png",
+  "frame_w": 34,
+  "frame_h": 51,
+  "frames": 4,
+  "fps": 6,
+  "anchor_x": 13,
+  "loop": true
+ },
+ "val/correr": {
+  "arquivo": "spritesheets/val_correr.png",
+  "frame_w": 38,
+  "frame_h": 49,
+  "frames": 5,
+  "fps": 12,
+  "anchor_x": 19,
+  "loop": true
+ },
+ "val/pular": {
+  "arquivo": "spritesheets/val_pular.png",
+  "frame_w": 37,
+  "frame_h": 49,
+  "frames": 3,
+  "fps": 8,
+  "anchor_x": 18,
+  "loop": false
+ },
+ "val/atirar": {
+  "arquivo": "spritesheets/val_atirar.png",
+  "frame_w": 58,
+  "frame_h": 49,
+  "frames": 4,
+  "fps": 14,
+  "anchor_x": 22,
+  "loop": true
+ },
+ "soldado/andar": {
+  "arquivo": "spritesheets/soldado_andar.png",
+  "frame_w": 38,
+  "frame_h": 47,
+  "frames": 4,
+  "fps": 8,
+  "anchor_x": 17,
+  "loop": true
+ },
+ "soldado/atirar": {
+  "arquivo": "spritesheets/soldado_atirar.png",
+  "frame_w": 56,
+  "frame_h": 48,
+  "frames": 4,
+  "fps": 14,
+  "anchor_x": 21,
+  "loop": true
+ },
+ "soldado/morrer": {
+  "arquivo": "spritesheets/soldado_morrer.png",
+  "frame_w": 61,
+  "frame_h": 47,
+  "frames": 3,
+  "fps": 8,
+  "anchor_x": 32,
+  "loop": false
+ },
+ "blindado/andar": {
+  "arquivo": "spritesheets/blindado_andar.png",
+  "frame_w": 42,
+  "frame_h": 45,
+  "frames": 4,
+  "fps": 8,
+  "anchor_x": 16,
+  "loop": true
+ },
+ "blindado/atirar": {
+  "arquivo": "spritesheets/blindado_atirar.png",
+  "frame_w": 65,
+  "frame_h": 46,
+  "frames": 3,
+  "fps": 14,
+  "anchor_x": 18,
+  "loop": true
+ },
+ "blindado/morrer": {
+  "arquivo": "spritesheets/blindado_morrer.png",
+  "frame_w": 54,
+  "frame_h": 45,
+  "frames": 3,
+  "fps": 8,
+  "anchor_x": 21,
+  "loop": false
+ },
+ "drone/voar": {
+  "arquivo": "spritesheets/drone_voar.png",
+  "frame_w": 37,
+  "frame_h": 41,
+  "frames": 4,
+  "fps": 10,
+  "anchor_x": 18,
+  "loop": true
+ },
+ "drone/atacar": {
+  "arquivo": "spritesheets/drone_atacar.png",
+  "frame_w": 61,
+  "frame_h": 33,
+  "frames": 3,
+  "fps": 10,
+  "anchor_x": 30,
+  "loop": false
+ },
+ "drone/morrer": {
+  "arquivo": "spritesheets/drone_morrer.png",
+  "frame_w": 44,
+  "frame_h": 38,
+  "frames": 3,
+  "fps": 8,
+  "anchor_x": 22,
+  "loop": false
+ },
+ "cachorro/correr": {
+  "arquivo": "spritesheets/cachorro_correr.png",
+  "frame_w": 55,
+  "frame_h": 36,
+  "frames": 4,
+  "fps": 12,
+  "anchor_x": 27,
+  "loop": true
+ },
+ "cachorro/atacar": {
+  "arquivo": "spritesheets/cachorro_atacar.png",
+  "frame_w": 57,
+  "frame_h": 37,
+  "frames": 3,
+  "fps": 10,
+  "anchor_x": 28,
+  "loop": false
+ },
+ "cachorro/morrer": {
+  "arquivo": "spritesheets/cachorro_morrer.png",
+  "frame_w": 51,
+  "frame_h": 42,
+  "frames": 2,
+  "fps": 8,
+  "anchor_x": 25,
+  "loop": false
+ },
+ "efeitos/fuzil": {
+  "arquivo": "spritesheets/efeitos_fuzil.png",
+  "frame_w": 30,
+  "frame_h": 24,
+  "frames": 8,
+  "fps": 12,
+  "anchor_x": 15,
+  "loop": false
+ },
+ "efeitos/canhao": {
+  "arquivo": "spritesheets/efeitos_canhao.png",
+  "frame_w": 54,
+  "frame_h": 30,
+  "frames": 6,
+  "fps": 12,
+  "anchor_x": 27,
+  "loop": false
+ },
+ "efeitos/laser": {
+  "arquivo": "spritesheets/efeitos_laser.png",
+  "frame_w": 75,
+  "frame_h": 22,
+  "frames": 8,
+  "fps": 12,
+  "anchor_x": 37,
+  "loop": false
+ },
+ "efeitos/explosao": {
+  "arquivo": "spritesheets/efeitos_explosao.png",
+  "frame_w": 48,
+  "frame_h": 42,
+  "frames": 8,
+  "fps": 12,
+  "anchor_x": 24,
+  "loop": false
+ },
+ "efeitos/impacto": {
+  "arquivo": "spritesheets/efeitos_impacto.png",
+  "frame_w": 31,
+  "frame_h": 30,
+  "frames": 8,
+  "fps": 12,
+  "anchor_x": 15,
+  "loop": false
+ },
+ "cenario/palmeira": {
+  "arquivo": "spritesheets/cenario_palmeira.png",
+  "frame_w": 67,
+  "frame_h": 77,
+  "frames": 16,
+  "fps": 10,
+  "anchor_x": 33,
+  "loop": true
+ },
+ "cenario/caixote": {
+  "arquivo": "spritesheets/cenario_caixote.png",
+  "frame_w": 41,
+  "frame_h": 45,
+  "frames": 5,
+  "fps": 12,
+  "anchor_x": 20,
+  "loop": false
+ },
+ "cenario/barril": {
+  "arquivo": "spritesheets/cenario_barril.png",
+  "frame_w": 40,
+  "frame_h": 44,
+  "frames": 5,
+  "fps": 12,
+  "anchor_x": 20,
+  "loop": false
+ },
+ "cenario/cachoeira": {
+  "arquivo": "spritesheets/cenario_cachoeira.png",
+  "frame_w": 77,
+  "frame_h": 174,
+  "frames": 12,
+  "fps": 12,
+  "anchor_x": 38,
+  "loop": true
+ },
+ "cenario/nevoa": {
+  "arquivo": "spritesheets/cenario_nevoa.png",
+  "frame_w": 96,
+  "frame_h": 92,
+  "frames": 16,
+  "fps": 8,
+  "anchor_x": 48,
+  "loop": true
+ },
+ "cenario/cachoeira_fundo": {
+  "arquivo": "spritesheets/cenario_cachoeira_fundo.png",
+  "frame_w": 77,
+  "frame_h": 150,
+  "frames": 12,
+  "fps": 12,
+  "anchor_x": 38,
+  "loop": true
+ },
+ "sentinela/idle": {
+  "arquivo": "spritesheets/sentinela_idle.png",
+  "frame_w": 124,
+  "frame_h": 101,
+  "frames": 4,
+  "fps": 6,
+  "anchor_x": 48,
+  "loop": true
+ },
+ "sentinela/charge": {
+  "arquivo": "spritesheets/sentinela_charge.png",
+  "frame_w": 148,
+  "frame_h": 112,
+  "frames": 6,
+  "fps": 12,
+  "anchor_x": 48,
+  "loop": true
+ },
+ "sentinela/shoot": {
+  "arquivo": "spritesheets/sentinela_shoot.png",
+  "frame_w": 164,
+  "frame_h": 100,
+  "frames": 4,
+  "fps": 14,
+  "anchor_x": 48,
+  "loop": true
+ },
+ "sentinela/stomp": {
+  "arquivo": "spritesheets/sentinela_stomp.png",
+  "frame_w": 134,
+  "frame_h": 110,
+  "frames": 7,
+  "fps": 12,
+  "anchor_x": 53,
+  "loop": false
+ },
+ "sentinela/hurt": {
+  "arquivo": "spritesheets/sentinela_hurt.png",
+  "frame_w": 124,
+  "frame_h": 100,
+  "frames": 2,
+  "fps": 12,
+  "anchor_x": 48,
+  "loop": false
+ },
+ "sentinela/destroy": {
+  "arquivo": "spritesheets/sentinela_destroy.png",
+  "frame_w": 164,
+  "frame_h": 140,
+  "frames": 18,
+  "fps": 12,
+  "anchor_x": 68,
+  "loop": false
+ },
+ "torreta/idle": {
+  "arquivo": "spritesheets/torreta_idle.png",
+  "frame_w": 64,
+  "frame_h": 43,
+  "frames": 1,
+  "fps": 1,
+  "anchor_x": 33,
+  "loop": true
+ },
+ "torreta/atirar": {
+  "arquivo": "spritesheets/torreta_atirar.png",
+  "frame_w": 67,
+  "frame_h": 46,
+  "frames": 2,
+  "fps": 10,
+  "anchor_x": 36,
+  "loop": false
+ },
+ "torreta/morrer": {
+  "arquivo": "spritesheets/torreta_morrer.png",
+  "frame_w": 66,
+  "frame_h": 28,
+  "frames": 1,
+  "fps": 1,
+  "anchor_x": 29,
+  "loop": false
+ },
+ "val/agachar": {
+  "arquivo": "val_agachar.png",
+  "frame_w": 34,
+  "frame_h": 41,
+  "frames": 1,
+  "fps": 1,
+  "anchor_x": 13,
+  "loop": false
+ }
+}
