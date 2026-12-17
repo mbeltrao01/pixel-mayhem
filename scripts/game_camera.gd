@@ -11,7 +11,7 @@ func _ready() -> void:
 	position_smoothing_enabled = true
 	position_smoothing_speed = 7.0
 	limit_top = 0
-	limit_bottom = 270
+	limit_bottom = 540
 
 func shake(amount: float) -> void:
 	trauma = max(trauma, amount)
@@ -21,8 +21,8 @@ func _process(delta: float) -> void:
 		var f := 1.0
 		if target is Player:
 			f = float((target as Player).facing)
-		look = lerp(look, f * 48.0, 2.5 * delta)
-		global_position = Vector2(target.global_position.x + look, 135.0)
+		look = lerp(look, f * 90.0, 2.5 * delta)
+		global_position = Vector2(target.global_position.x + look, 270.0)
 	if trauma > 0.0:
 		offset = Vector2(randf_range(-trauma, trauma), randf_range(-trauma, trauma)).round()
 		trauma = max(0.0, trauma - 18.0 * delta)

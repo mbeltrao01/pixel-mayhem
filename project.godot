@@ -18,8 +18,8 @@ Sfx="*res://scripts/sfx.gd"
 
 [display]
 
-window/size/viewport_width=480
-window/size/viewport_height=270
+window/size/viewport_width=960
+window/size/viewport_height=540
 window/size/window_width_override=1440
 window/size/window_height_override=810
 window/stretch/mode="canvas_items"
@@ -32,7 +32,7 @@ theme/default_font_antialiasing=0
 
 [physics]
 
-2d/default_gravity=900.0
+2d/default_gravity=1500.0
 
 [rendering]
 

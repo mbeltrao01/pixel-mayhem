@@ -1,173 +1,430 @@
 extends Node2D
-## Mundo 1, Fase 1: Floresta Perdida. A fase é montada por código a partir dos dados abaixo,
-## o que facilita ajustar posições sem abrir o editor.
+## Mundo 1: Floresta Perdida. Porte do gerador do jogo original em HTML (mesmas
+## medidas, 960x540): a fase é montada por MÓDULOS sorteados a cada tentativa,
+## com respiro entre eles. Regras que o sorteio nunca quebra:
+##  - 4 buracos mudam de lugar e largura (118-150 px), sempre com ponte ou
+##    plataforma móvel por cima;
+##  - entre um módulo de plataformas e o próximo ficam 150 px+ de chão livre;
+##  - dentro de um módulo, vão de 104-152 px e degrau de no máximo 82 px;
+##  - checkpoints em chão firme, longe de buraco e espinho;
+##  - arena do chefão plana e sem plataformas.
 
-const GROUND_Y := 238.0
-const LEVEL_END := 3400.0
+const GROUND_Y := 500.0
+const WORLD_W := 5240.0
+const ARENA_LOCK_X := 4360.0
+const BOSS_TRIGGER_X := 4420.0
+const MODULES := [
+	[418, 338, 418],        # vale: baixo-alto-baixo
+	[424, 344, 424],        # sobe e desce simétrico
+	[418, 340, 264, 340],   # escada até o topo e volta
+	[410, 332, 410],        # pico central
+	[424, 348, 272, 352],   # zigue-zague com topo
+	[420, 344],             # dupla espaçada
+]
 
-const GROUND := [[0, 620], [680, 1300], [1364, 2100], [2160, 2900], [2956, 3420]]
-const PLATFORMS := [[420, 192, 96], [900, 182, 96], [1150, 150, 96], [1560, 186, 120], [1800, 160, 96],
-	[2350, 180, 96], [2600, 150, 120], [3100, 186, 96]]
-const CRATES := [[520, 0], [1000, 0], [1029, 0], [1014, 1], [1700, 0], [2450, 0], [2479, 0], [3200, 0]]
-const BARRELS := [780, 1460, 2250, 3040]
-const ENEMIES := [["soldado", 450], ["soldado", 840], ["soldado", 1240], ["cachorro", 1520], ["blindado", 1660],
-	["soldado", 1900], ["cachorro", 2320], ["soldado", 2520], ["soldado", 2640], ["blindado", 2780],
-	["soldado", 3010], ["cachorro", 3150], ["blindado", 3260]]
-const DRONES := [[1100, 150], [2060, 140], [2860, 150]]
-const COINS := [[440, 175], [468, 175], [920, 165], [948, 165], [1170, 133], [1198, 133], [1580, 169], [1620, 169],
-	[1820, 143], [2370, 163], [2620, 133], [2660, 133], [3120, 169]]
-const PICKUPS := [["municao", 1188, 133], ["kit", 2640, 133]]
-const PALMS := [80, 330, 760, 1080, 1420, 1760, 2050, 2400, 2700, 3080, 3330]
+var pits: Array = []        # [{x, w}]
+var grounds: Array = []     # [[x0, x1]]
+var floats: Array = []      # [{x, y, w, kind}]
+var flags: Array = []       # Hazards.Flag
+var arena_start := 4280.0
 
 var player: Player
 var hud: Hud
 var camera: GameCamera
+var boss: Boss
 var finished := false
+var boss_started := false
 var checkpoint := Vector2(60, GROUND_Y)
+var end_screen: Node
+var sky_flash: ColorRect
+var bolt: Line2D
+var storm_t := 3.0
 
 func _ready() -> void:
+	randomize()
+	_make_layout()
 	_build_background()
 	_build_ground()
-	_build_props()
+	_build_hazards()
+	_build_items()
 	_build_player()
 	_build_enemies()
+	_build_boss()
 	_build_foreground()
-	hud.show_message("MUNDO 1  -  FLORESTA PERDIDA", "Chegue à bandeira!", 3.0)
+	hud.show_message("MUNDO 1  -  FLORESTA PERDIDA", "Atravesse a floresta e derrube a Sentinela MK-I", 3.0)
 
-func _process(delta: float) -> void:
-	if not finished:
-		Game.play_time += delta
-	if not finished and player and player.global_position.x > LEVEL_END - 60.0 and player.is_on_floor():
-		_finish()
+# ---------------------------------------------------------------- layout
+
+func _make_layout() -> void:
+	pits = [
+		{"x": randi_range(980, 1070), "w": randi_range(124, 148)},
+		{"x": randi_range(2030, 2120), "w": randi_range(126, 150)},
+		{"x": randi_range(3080, 3170), "w": randi_range(118, 142)},
+		{"x": randi_range(4070, 4140), "w": randi_range(124, 140)},
+	]
+	var cursor := -40.0
+	for p in pits:
+		grounds.append([cursor, float(p["x"])])
+		cursor = p["x"] + p["w"]
+	grounds.append([cursor, WORLD_W + 40.0])
+	arena_start = cursor
+	var p0: Dictionary = pits[0]
+	var p1: Dictionary = pits[1]
+	var p2: Dictionary = pits[2]
+	var p3: Dictionary = pits[3]
+	_trecho(170, p0["x"] - 30, "grass")                          # entrada
+	_trecho(p0["x"] + p0["w"] + 50, p1["x"] - 30, "grass")       # dossel
+	_trecho(p1["x"] + p1["w"] + 50, p2["x"] - 40, "grass")       # pós-cachoeira
+	_trecho(p2["x"] + p2["w"] + 50, p3["x"] - 540, "stone")      # ruínas
+	# torre em zigue-zague antes do último buraco
+	var tx: float = p3["x"] - randf_range(372, 396)
+	var toff := randf_range(118, 140)
+	_add_float(tx, randf_range(410, 420), randf_range(102, 114), "wood")
+	_add_float(tx + toff, randf_range(330, 340), randf_range(102, 114), "wood")
+	_add_float(tx, randf_range(252, 262), randf_range(114, 126), "wood")
+	floats.sort_custom(func(a, b): return a["x"] < b["x"])
+
+func _add_float(x: float, y: float, w: float, kind: String) -> void:
+	floats.append({"x": roundf(x), "y": roundf(y), "w": roundf(w), "kind": kind})
+
+func _place_module(x0: float, kind: String, x_limit: float) -> float:
+	var seq: Array = MODULES.pick_random()
+	var x := x0
+	for y in seq:
+		var w := randf_range(108, 132)
+		if x + w > x_limit:
+			break
+		_add_float(x, y + randf_range(-6, 6), w, kind)
+		x += w + randf_range(104, 152)
+	return x
+
+func _trecho(x0: float, x1: float, kind: String) -> void:
+	var end := _place_module(x0 + randf_range(0, 36), kind, x1)
+	if end + 150 + 430 < x1:
+		_place_module(end + randf_range(150, 210), kind, x1)
+
+func _near_flag(x: float) -> bool:
+	for fx in [1580.0, 2880.0, minf(arena_start + 42.0, 4345.0)]:
+		if absf(x - fx) < 95.0:
+			return true
+	return false
+
+func _in_pit(x: float) -> bool:
+	for p in pits:
+		if x > p["x"] - 46 and x < p["x"] + p["w"] + 20:
+			return true
+	return false
+
+func _safe_x(x0: float, x1: float) -> float:
+	var x := randf_range(x0, x1)
+	var tries := 0
+	while (_near_flag(x) or _in_pit(x)) and tries < 8:
+		x = randf_range(x0, x1)
+		tries += 1
+	return roundf(x)
+
+# ---------------------------------------------------------------- cenário
 
 func _build_background() -> void:
+	# céu de tempestade: escuro, sempre mais apagado que o jogo
+	var sky_layer := CanvasLayer.new()
+	sky_layer.layer = -10
+	add_child(sky_layer)
+	var sky := TextureRect.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(0.03, 0.03, 0.09))
+	g.set_color(1, Color(0.13, 0.1, 0.2))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	gt.width = 8
+	gt.height = 64
+	sky.texture = gt
+	sky.size = Vector2(960, 540)
+	sky.stretch_mode = TextureRect.STRETCH_SCALE
+	sky_layer.add_child(sky)
+	sky_flash = ColorRect.new()
+	sky_flash.color = Color(0.75, 0.8, 1.0, 0.0)
+	sky_flash.size = Vector2(960, 540)
+	bolt = Line2D.new()
+	bolt.width = 3.0
+	bolt.default_color = Color(0.9, 0.95, 1.0)
+	bolt.visible = false
+	sky_layer.add_child(bolt)
+	# nuvens pesadas que correm devagar
+	var clouds := Parallax2D.new()
+	clouds.scroll_scale = Vector2(0.08, 0.0)
+	clouds.repeat_size = Vector2(1200, 0)
+	clouds.repeat_times = 3
+	clouds.autoscroll = Vector2(-14, 0)
+	clouds.z_index = -30
+	add_child(clouds)
+	for i in 9:
+		var c := Polygon2D.new()
+		var cx := i * 140.0 + randf_range(-30, 30)
+		var cy := randf_range(30, 150)
+		var pts := PackedVector2Array()
+		for k in 14:
+			var a := TAU * k / 14.0
+			pts.append(Vector2(cx + cos(a) * randf_range(70, 110), cy + sin(a) * randf_range(18, 34)))
+		c.polygon = pts
+		c.color = Color(0.1, 0.09, 0.17, 0.9) if i % 2 == 0 else Color(0.15, 0.12, 0.22, 0.85)
+		clouds.add_child(c)
+	# montanhas distantes
 	var far := Parallax2D.new()
-	far.scroll_scale = Vector2(0.3, 0.0)
-	far.repeat_size = Vector2(960, 0)
+	far.scroll_scale = Vector2(0.15, 0.0)
+	far.repeat_size = Vector2(1600, 0)
 	far.repeat_times = 2
-	far.z_index = -20
+	far.z_index = -28
+	add_child(far)
+	var m := Polygon2D.new()
+	m.polygon = PackedVector2Array([Vector2(0, 540), Vector2(0, 300), Vector2(160, 200), Vector2(330, 290), Vector2(520, 170),
+		Vector2(700, 280), Vector2(900, 190), Vector2(1100, 300), Vector2(1300, 210), Vector2(1600, 300), Vector2(1600, 540)])
+	m.color = Color(0.09, 0.1, 0.18)
+	far.add_child(m)
+	# a selva desenhada, bem escurecida pela tempestade
+	var jungle := Parallax2D.new()
+	jungle.scroll_scale = Vector2(0.35, 0.0)
+	jungle.repeat_size = Vector2(1920, 0)
+	jungle.repeat_times = 2
+	jungle.z_index = -25
+	add_child(jungle)
 	var bg := Sprite2D.new()
 	bg.texture = preload("res://assets/bg/bg_jungle_loop.png")
 	bg.centered = false
-	bg.modulate = Color(0.78, 0.84, 0.95)
-	far.add_child(bg)
-	add_child(far)
-	var mid := Parallax2D.new()
-	mid.scroll_scale = Vector2(0.65, 0.0)
-	mid.z_index = -15
-	add_child(mid)
+	bg.scale = Vector2(2, 2)
+	bg.position = Vector2(0, 40)
+	bg.modulate = Color(0.19, 0.21, 0.34)
+	jungle.add_child(bg)
+	# chuva na tela inteira, atrás do jogo
+	var rain_layer := CanvasLayer.new()
+	rain_layer.layer = -5
+	add_child(rain_layer)
+	var rain := CPUParticles2D.new()
+	rain.amount = 260
+	rain.lifetime = 0.8
+	rain.preprocess = 1.0
+	rain.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	rain.emission_rect_extents = Vector2(620, 10)
+	rain.position = Vector2(560, -20)
+	rain.direction = Vector2(-0.25, 1)
+	rain.spread = 3.0
+	rain.gravity = Vector2.ZERO
+	rain.initial_velocity_min = 700.0
+	rain.initial_velocity_max = 900.0
+	rain.scale_amount_min = 1.0
+	rain.scale_amount_max = 2.0
+	rain.color = Color(0.6, 0.7, 0.95, 0.35)
+	var rain_tex := GradientTexture2D.new()
+	rain_tex.width = 1
+	rain_tex.height = 10
+	rain.texture = rain_tex
+	rain_layer.add_child(rain)
+	rain_layer.add_child(sky_flash)
+	# cachoeira atrás do 2º buraco
+	var p1: Dictionary = pits[1]
 	var wf := AnimatedSprite2D.new()
 	wf.sprite_frames = AnimLib.frames_for("cenario")
 	wf.play("cachoeira_fundo")
 	wf.centered = false
-	wf.position = Vector2(1360, GROUND_Y - 150 + 8)
-	mid.add_child(wf)
-	for x in PALMS:
-		var p := AnimatedSprite2D.new()
-		p.sprite_frames = AnimLib.frames_for("cenario")
-		p.play("palmeira")
-		p.frame = randi() % 16
-		p.speed_scale = randf_range(0.8, 1.1)
-		var m := AnimLib.info("cenario", "palmeira")
-		p.offset = Vector2(0, -float(m["frame_h"]) / 2.0 + 3)
-		p.position = Vector2(x, GROUND_Y)
-		p.z_index = -5
-		add_child(p)
-	var deco := [["bush", 200], ["stone", 600], ["plant_rock", 1290], ["bush", 1880], ["stone", 2220], ["bush", 2550], ["plant_rock", 2930], ["bush", 3280]]
-	for d in deco:
-		var s := Sprite2D.new()
-		s.texture = load("res://assets/tiles/%s.png" % d[0])
-		s.position = Vector2(d[1], GROUND_Y + 2 - s.texture.get_height() / 2.0)
-		s.z_index = -4
-		add_child(s)
+	wf.scale = Vector2(2, 2)
+	wf.position = Vector2(p1["x"] + p1["w"] / 2.0 - 77, GROUND_Y - 260)
+	wf.z_index = -12
+	wf.modulate = Color(0.55, 0.6, 0.78)
+	add_child(wf)
+	# palmeiras balançando, em chão firme
+	var x := 40.0
+	while x < WORLD_W:
+		if not _in_pit(x) and not _in_pit(x + 40):
+			var p := AnimatedSprite2D.new()
+			p.sprite_frames = AnimLib.frames_for("cenario")
+			p.play("palmeira")
+			p.frame = randi() % 16
+			p.speed_scale = randf_range(0.8, 1.15)
+			var mi := AnimLib.info("cenario", "palmeira")
+			var s := randf_range(1.7, 2.1)
+			p.scale = Vector2(s * (1 if randf() < 0.5 else -1), s)
+			p.offset = Vector2(0, -float(mi["frame_h"]) / 2.0 + 3)
+			p.position = Vector2(x, GROUND_Y + 4)
+			p.z_index = -8
+			p.modulate = Color(0.5, 0.54, 0.7)
+			add_child(p)
+		x += randf_range(220, 380)
+	# arbustos e pedras no chão
+	var deco := ["bush", "stone", "plant_rock", "bush"]
+	x = 120.0
+	while x < WORLD_W - 100:
+		if not _in_pit(x):
+			var s2 := Sprite2D.new()
+			s2.texture = load("res://assets/tiles/%s.png" % deco.pick_random())
+			s2.position = Vector2(x, GROUND_Y + 3 - s2.texture.get_height() / 2.0)
+			s2.z_index = -4
+			s2.flip_h = randf() < 0.5
+			add_child(s2)
+		x += randf_range(160, 300)
 
 func _build_ground() -> void:
 	var grass: Texture2D = preload("res://assets/tiles/grass_s.png")
 	var dirt: Texture2D = preload("res://assets/tiles/dirt_big.png")
-	for seg in GROUND:
-		var x0 := float(seg[0])
-		var x1 := float(seg[1])
+	var bridge: Texture2D = preload("res://assets/tiles/bridge.png")
+	for seg in grounds:
+		var x0: float = seg[0]
+		var x1: float = seg[1]
 		var body := StaticBody2D.new()
 		body.collision_layer = 1
 		var cs := CollisionShape2D.new()
 		var r := RectangleShape2D.new()
-		r.size = Vector2(x1 - x0, 60)
+		r.size = Vector2(x1 - x0, 80)
 		cs.shape = r
-		cs.position = Vector2((x0 + x1) / 2.0, GROUND_Y + 30)
+		cs.position = Vector2((x0 + x1) / 2.0, GROUND_Y + 40)
 		body.add_child(cs)
 		add_child(body)
-		var d := Sprite2D.new()
-		d.texture = dirt
-		d.centered = false
-		d.region_enabled = true
-		d.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-		d.region_rect = Rect2(0, 0, x1 - x0, 60)
-		d.position = Vector2(x0, GROUND_Y + 12)
-		d.z_index = -2
-		add_child(d)
-		var g := Sprite2D.new()
-		g.texture = grass
-		g.centered = false
-		g.region_enabled = true
-		g.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-		g.region_rect = Rect2(0, 0, x1 - x0, grass.get_height())
-		g.position = Vector2(x0, GROUND_Y - 3)
-		g.z_index = -1
-		add_child(g)
-	var bridge: Texture2D = preload("res://assets/tiles/bridge.png")
-	for p in PLATFORMS:
-		var body := StaticBody2D.new()
-		body.collision_layer = 0
-		body.set_collision_layer_value(4, true)
-		var cs := CollisionShape2D.new()
-		var r := RectangleShape2D.new()
-		r.size = Vector2(p[2], 8)
-		cs.shape = r
-		cs.one_way_collision = true
-		cs.position = Vector2(p[0] + p[2] / 2.0, p[1] + 4)
-		body.add_child(cs)
-		add_child(body)
-		var s := Sprite2D.new()
-		s.texture = bridge
-		s.centered = false
-		s.region_enabled = true
-		s.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-		s.region_rect = Rect2(0, 0, p[2], bridge.get_height())
-		s.position = Vector2(p[0], p[1] - 3)
-		s.z_index = -1
-		add_child(s)
-	# bandeira de chegada
-	var flag := Sprite2D.new()
-	flag.texture = preload("res://assets/tiles/sign.png")
-	flag.position = Vector2(LEVEL_END - 40, GROUND_Y - 15)
-	add_child(flag)
+		_tiled(dirt, Rect2(x0, GROUND_Y + 12, x1 - x0, 60), -2)
+		_tiled(grass, Rect2(x0, GROUND_Y - 4, x1 - x0, grass.get_height()), -1)
+		# borda escura nas laterais do buraco (lê como abismo, sem placa)
+		for edge in [x0, x1]:
+			var ink := ColorRect.new()
+			ink.color = Hazards.INK
+			ink.position = Vector2(edge - 2, GROUND_Y - 2)
+			ink.size = Vector2(4, 60)
+			ink.z_index = -1
+			add_child(ink)
+	# fundo dos buracos: escuridão com água lá embaixo
+	for p in pits:
+		var hole := ColorRect.new()
+		hole.color = Color(0.02, 0.02, 0.06)
+		hole.position = Vector2(p["x"], GROUND_Y + 8)
+		hole.size = Vector2(p["w"], 40)
+		hole.z_index = -3
+		add_child(hole)
+	# pontes sobre o 1º, 3º e 4º buracos (o 2º tem a plataforma móvel)
+	for i in [0, 2, 3]:
+		var p: Dictionary = pits[i]
+		_one_way(p["x"] - 6, 466, p["w"] + 12, "wood")
+	for f in floats:
+		_one_way(f["x"], f["y"], f["w"], f["kind"])
+	# plataforma móvel sobre a cachoeira
+	var p1: Dictionary = pits[1]
+	var mover := Mover.new()
+	mover.position = Vector2(roundf(p1["x"] + (p1["w"] - 96) / 2.0), 430)
+	mover.y_min = 322
+	mover.y_max = 438
+	mover.speed = randf_range(46, 62)
+	mover.tex = bridge
+	add_child(mover)
 
-func _build_props() -> void:
-	for c in CRATES:
-		var p := Prop.new()
-		p.kind = "caixote"
-		p.position = Vector2(c[0], GROUND_Y - c[1] * 28)
-		add_child(p)
-	for x in BARRELS:
-		var b := Prop.new()
-		b.kind = "barril"
-		b.position = Vector2(x, GROUND_Y)
-		add_child(b)
-	for c in COINS:
-		add_child(Pickup.placed("moeda", Vector2(c[0], c[1])))
-	for it in PICKUPS:
-		add_child(Pickup.placed(it[0], Vector2(it[1], it[2])))
+func _tiled(tex: Texture2D, rect: Rect2, z: int, tint := Color.WHITE) -> Sprite2D:
+	var s := Sprite2D.new()
+	s.texture = tex
+	s.centered = false
+	s.region_enabled = true
+	s.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	s.region_rect = Rect2(0, 0, rect.size.x, rect.size.y)
+	s.position = rect.position
+	s.z_index = z
+	s.modulate = tint
+	add_child(s)
+	return s
+
+func _one_way(x: float, y: float, w: float, kind: String) -> void:
+	var body := StaticBody2D.new()
+	body.collision_layer = 0
+	body.set_collision_layer_value(4, true)
+	var cs := CollisionShape2D.new()
+	var r := RectangleShape2D.new()
+	r.size = Vector2(w, 10)
+	cs.shape = r
+	cs.one_way_collision = true
+	cs.position = Vector2(x + w / 2.0, y + 5)
+	body.add_child(cs)
+	add_child(body)
+	match kind:
+		"wood":
+			var bridge: Texture2D = preload("res://assets/tiles/bridge.png")
+			_tiled(bridge, Rect2(x, y - 3, w, bridge.get_height()), -1)
+		_:
+			var grass: Texture2D = preload("res://assets/tiles/grass_s.png")
+			var tint := Color.WHITE if kind == "grass" else Color(0.72, 0.78, 0.95)
+			var ink := ColorRect.new()
+			ink.color = Hazards.INK
+			ink.position = Vector2(x - 1, y - 4)
+			ink.size = Vector2(w + 2, 21)
+			ink.z_index = -2
+			add_child(ink)
+			var under: Texture2D = preload("res://assets/tiles/dirt_big.png") if kind == "grass" else preload("res://assets/tiles/stone.png")
+			_tiled(under, Rect2(x, y + 6, w, 10), -1, Color(0.85, 0.8, 0.9) if kind == "grass" else Color(0.7, 0.72, 0.85))
+			_tiled(grass, Rect2(x, y - 4, w, 12), -1, tint)
+
+func _build_hazards() -> void:
+	var pool := [660, 920, 1420, 1880, 2560, 2820, 3420, 3620]
+	pool.shuffle()
+	for sx in pool.slice(0, 2):
+		Hazards.spikes(self, float(sx), GROUND_Y)
+	for fx in [1580.0, 2880.0, minf(arena_start + 42.0, 4345.0)]:
+		var f := Hazards.Flag.new()
+		f.position = Vector2(fx, GROUND_Y)
+		f.z_index = -3
+		add_child(f)
+		flags.append(f)
+
+# ---------------------------------------------------------------- itens
+
+func _build_items() -> void:
+	for f in floats:
+		if randf() < 0.82:
+			_coin_row(f["x"] + 22, f["y"] - 24, 3)
+	for gx in [560, 2400, 3500, 4600]:
+		if randf() < 0.8:
+			var x := float(gx + randi_range(-70, 70))
+			if not _in_pit(x) and not _in_pit(x + 60):
+				_coin_row(x, GROUND_Y - 18, 3)
+	var p0: Dictionary = pits[0]
+	_coin_row(p0["x"] + p0["w"] / 2.0 - 36, 440, 3)
+	# escopeta numa plataforma alta do dossel
+	var high := floats.filter(func(f): return f["x"] > 1200 and f["x"] < 2080 and f["y"] < 375)
+	var sg: Dictionary = high.pick_random() if high.size() > 0 else floats[mini(4, floats.size() - 1)]
+	_item("escopeta", sg["x"] + sg["w"] / 2.0, sg["y"] - 14)
+	if randf() < 0.6:
+		var f: Dictionary = floats.pick_random()
+		_item("municao", f["x"] + 30, f["y"] - 14)
+	else:
+		_item("municao", randf_range(2480, 2620), GROUND_Y - 14)
+	_item("municao", randf_range(3520, 3660), GROUND_Y - 14)
+	var hp_plats := floats.filter(func(f): return f["y"] < 375)
+	if hp_plats.size() > 0 and randf() < 0.5:
+		var h: Dictionary = hp_plats.pick_random()
+		_item("kit", h["x"] + h["w"] / 2.0, h["y"] - 14)
+	else:
+		_item("kit", randf_range(1820, 1920), GROUND_Y - 14)
+	_item("kit", 2990, GROUND_Y - 14)
+	_item("kit", 4505, GROUND_Y - 14)
+	# vida extra no topo da torre
+	var tower := floats.filter(func(f): return f["kind"] == "wood" and f["x"] > 3400)
+	tower.sort_custom(func(a, b): return a["y"] < b["y"])
+	if tower.size() > 0:
+		_item("vida", tower[0]["x"] + tower[0]["w"] / 2.0, tower[0]["y"] - 14)
+
+func _coin_row(x: float, y: float, n: int) -> void:
+	for i in n:
+		add_child(Pickup.placed("moeda", Vector2(x + i * 30, y)))
+
+func _item(kind: String, x: float, y: float) -> void:
+	add_child(Pickup.placed(kind, Vector2(x, y)))
+
+# ---------------------------------------------------------------- jogador
 
 func _build_player() -> void:
 	player = Player.new()
 	player.position = checkpoint
+	player.level_end_x = WORLD_W
 	add_child(player)
 	camera = GameCamera.new()
 	camera.target = player
 	camera.limit_left = 0
-	camera.limit_right = int(LEVEL_END)
+	camera.limit_right = int(WORLD_W)
 	add_child(camera)
-	camera.global_position = Vector2(240, 135)
+	camera.global_position = Vector2(480, 270)
 	camera.reset_smoothing()
 	hud = Hud.new()
 	add_child(hud)
@@ -178,64 +435,213 @@ func _build_player() -> void:
 	pause.hud = hud
 	add_child(pause)
 
+# ---------------------------------------------------------------- inimigos
+
 func _build_enemies() -> void:
-	for e in ENEMIES:
-		var n := Enemy.new()
-		n.kind = e[0]
-		n.position = Vector2(e[1], GROUND_Y)
-		add_child(n)
-	for d in DRONES:
-		var n := Enemy.new()
-		n.kind = "drone"
-		n.position = Vector2(d[0], d[1])
-		add_child(n)
+	# trecho 1 (entrada)
+	_soldier(_safe_x(620, 820), randi_range(70, 110))
+	if randf() < 0.5:
+		_drone(randf_range(780, 980), randf_range(345, 395))
+	# trecho 2 (dossel)
+	_soldier(_safe_x(1240, 1420), randi_range(80, 110))
+	_soldier(_safe_x(1640, 1820), randi_range(70, 100))
+	_drone(randf_range(1420, 1680), randf_range(335, 390))
+	_spawn("cachorro", Vector2(_safe_x(1300, 1500), GROUND_Y))
+	# trecho 3 (pós-cachoeira)
+	_soldier(_safe_x(2320, 2520), randi_range(80, 110))
+	var plat_t := floats.filter(func(f): return f["x"] > 2300 and f["x"] < 3120 and f["y"] < 375)
+	if plat_t.size() > 0 and randf() < 0.7:
+		var pt: Dictionary = plat_t.pick_random()
+		_spawn("torreta", Vector2(pt["x"] + pt["w"] / 2.0, pt["y"]))
+	else:
+		_spawn("torreta", Vector2(_safe_x(2520, 2680), GROUND_Y))
+	# trecho 4 (ruínas)
+	_soldier(_safe_x(3000, 3160), randi_range(70, 100))
+	_soldier(_safe_x(3420, 3600), randi_range(80, 110))
+	_drone(randf_range(2760, 2920), randf_range(340, 390))
+	_drone(randf_range(3600, 3760), randf_range(345, 395))
+	_soldier(_safe_x(3280, 3380), 60)
+	_spawn("blindado", Vector2(_safe_x(3700, 3900), GROUND_Y))
+	# torre: robô num andaime do meio
+	var tower := floats.filter(func(f): return f["kind"] == "wood" and f["x"] > 3400)
+	tower.sort_custom(func(a, b): return a["y"] < b["y"])
+	if tower.size() > 1:
+		_spawn("torreta", Vector2(tower[1]["x"] + tower[1]["w"] / 2.0, tower[1]["y"]))
+	_spawn("torreta", Vector2(_safe_x(1920, 2020), GROUND_Y))
+	_spawn("torreta", Vector2(_safe_x(3720, 3840), GROUND_Y))
+	# caixotes e barris em chão firme
+	_crate_cluster(_safe_x(360, 520))
+	if randf() < 0.7:
+		_crate(Vector2(_safe_x(1560, 1700), GROUND_Y))
+	_crate_cluster(_safe_x(2740, 2880))
+	_crate(Vector2(_safe_x(3320, 3440), GROUND_Y))
+	for r in [[700, 820], [2380, 2500], [3420, 3520], [4520, 4640]]:
+		var b := Prop.new()
+		b.kind = "barril"
+		b.position = Vector2(roundf(randf_range(r[0], r[1])), GROUND_Y)
+		add_child(b)
+
+func _soldier(x: float, range_px: int) -> void:
+	var e := _spawn("soldado", Vector2(x, GROUND_Y))
+	e.patrol_range = range_px
+
+func _drone(x: float, y: float) -> void:
+	_spawn("drone", Vector2(x, y + 11))
+
+func _spawn(kind: String, pos: Vector2) -> Enemy:
+	var n := Enemy.new()
+	n.kind = kind
+	n.position = pos
+	add_child(n)
+	return n
+
+func _crate(pos: Vector2) -> Crate:
+	var c := Crate.new()
+	c.position = pos
+	add_child(c)
+	return c
+
+func _crate_cluster(cx: float) -> void:
+	_crate(Vector2(cx, GROUND_Y))
+	_crate(Vector2(cx + 30, GROUND_Y))
+	_crate(Vector2(cx + 15, GROUND_Y - 29))
+
+# ---------------------------------------------------------------- chefão
+
+func _build_boss() -> void:
+	boss = Boss.new()
+	boss.position = Vector2(4898, GROUND_Y)
+	add_child(boss)
+	boss.hp_changed.connect(hud.set_boss_hp)
+	boss.defeated.connect(_on_boss_defeated)
+	# portão da arena (desce quando a luta começa)
+	var gate := Node2D.new()
+	gate.name = "Portao"
+	gate.position = Vector2(ARENA_LOCK_X - 14, GROUND_Y - 400)
+	gate.z_index = 2
+	for i in 3:
+		var bar := ColorRect.new()
+		bar.color = Hazards.INK
+		bar.position = Vector2(i * 9 - 1, 0)
+		bar.size = Vector2(7, 140)
+		gate.add_child(bar)
+		var steel := ColorRect.new()
+		steel.color = Color(0.55, 0.6, 0.72)
+		steel.position = Vector2(i * 9, 0)
+		steel.size = Vector2(5, 138)
+		gate.add_child(steel)
+		var stripe := ColorRect.new()
+		stripe.color = Color(1.0, 0.78, 0.2)
+		stripe.position = Vector2(i * 9, 120)
+		stripe.size = Vector2(5, 10)
+		gate.add_child(stripe)
+	add_child(gate)
+
+func _start_boss() -> void:
+	boss_started = true
+	player.left_wall_x = ARENA_LOCK_X
+	camera.limit_left = int(WORLD_W - 960)
+	hud.show_boss(true)
+	hud.show_message("! SENTINELA MK-I !", "", 2.0)
+	Sfx.play("laser", 0.0, 0.0)
+	var gate: Node2D = get_node("Portao")
+	var tw := create_tween()
+	tw.tween_property(gate, "position:y", GROUND_Y - 140, 0.35).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func(): camera.shake(6.0))
+	await get_tree().create_timer(0.8).timeout
+	boss.activate()
+
+func _on_boss_defeated() -> void:
+	hud.show_boss(false)
+	player.left_wall_x = 0.0
+	await get_tree().create_timer(1.1).timeout
+	_finish()
+
+# ---------------------------------------------------------------- frente
 
 func _build_foreground() -> void:
 	var mist := Parallax2D.new()
-	mist.scroll_scale = Vector2(1.2, 0.0)
-	mist.repeat_size = Vector2(192, 0)
+	mist.scroll_scale = Vector2(1.25, 0.0)
+	mist.repeat_size = Vector2(384, 0)
 	mist.repeat_times = 5
-	mist.autoscroll = Vector2(-10, 0)
-	mist.z_index = 5
+	mist.autoscroll = Vector2(-16, 0)
+	mist.z_index = 30
 	var s := Sprite2D.new()
 	s.texture = preload("res://assets/bg/nevoa.png")
 	s.centered = false
-	s.position = Vector2(0, GROUND_Y - 70)
-	s.modulate = Color(1, 1, 1, 0.6)
+	s.scale = Vector2(2, 1.2)
+	s.position = Vector2(0, GROUND_Y - 90)
+	s.modulate = Color(0.75, 0.8, 1.0, 0.35)
 	mist.add_child(s)
 	add_child(mist)
+
+# ---------------------------------------------------------------- jogo
+
+func _process(delta: float) -> void:
+	if not finished:
+		Game.play_time += delta
+	_storm(delta)
+	if player == null or player.dead:
+		return
+	var px := player.global_position.x
+	for f in flags:
+		if not f.on and absf(px - f.position.x) < 26.0:
+			f.activate()
+			checkpoint = Vector2(f.position.x - 14, GROUND_Y)
+			Game.add_score(100)
+			Sfx.play("item", -4.0)
+			FloatText.spawn(self, "CHECKPOINT!", f.position + Vector2(0, -90), Color(0.4, 1.0, 0.35))
+	if not boss_started and px > BOSS_TRIGGER_X:
+		_start_boss()
+
+func _storm(delta: float) -> void:
+	storm_t -= delta
+	if storm_t <= 0.0:
+		storm_t = randf_range(4.0, 9.0)
+		var pts := PackedVector2Array()
+		var p := Vector2(randf_range(100, 860), 0)
+		while p.y < 300:
+			pts.append(p)
+			p += Vector2(randf_range(-30, 30), randf_range(20, 45))
+		bolt.points = pts
+		bolt.visible = true
+		var tw := create_tween()
+		tw.tween_property(sky_flash, "color:a", 0.18, 0.05)
+		tw.tween_property(sky_flash, "color:a", 0.0, 0.08)
+		tw.tween_property(sky_flash, "color:a", 0.12, 0.05)
+		tw.tween_callback(func(): bolt.visible = false)
+		tw.tween_property(sky_flash, "color:a", 0.0, 0.4)
 
 func _on_player_died() -> void:
 	Game.lives -= 1
 	if Game.lives < 0:
-		hud.show_message("FIM DE JOGO", "Max caiu em combate. A floresta ainda precisa de você.")
-		if Game.hero == "val":
-			hud.show_message("FIM DE JOGO", "Val caiu em combate. A floresta ainda precisa de você.")
-		await get_tree().create_timer(3.5).timeout
-		get_tree().change_scene_to_file("res://scenes/title.tscn")
+		_game_over()
 		return
-	var at := _safe_respawn_point(player.spawn_point)
-	player.respawn(at)
+	var fell := player.hp > 0
+	player.respawn(checkpoint + Vector2(0, -2), 60 if fell else Game.MAX_HP)
+	if boss_started and checkpoint.x < ARENA_LOCK_X:
+		player.global_position.x = ARENA_LOCK_X + 20
 
-func _safe_respawn_point(p: Vector2) -> Vector2:
-	var x := p.x - 30.0
-	for seg in GROUND:
-		if x >= seg[0] and x <= seg[1]:
-			return Vector2(clamp(x, seg[0] + 20, seg[1] - 20), GROUND_Y - 1)
-	# caiu entre segmentos: volta para o começo do segmento anterior
-	var best := Vector2(60, GROUND_Y - 1)
-	for seg in GROUND:
-		if seg[1] < p.x:
-			best = Vector2(seg[1] - 40, GROUND_Y - 1)
-	return best
+func _game_over() -> void:
+	finished = true
+	player.set_physics_process(false)
+	var who := "Val" if Game.hero == "val" else "Max"
+	_show_end(false, "FIM DE JOGO", "%s caiu em combate. A floresta ainda precisa de você." % who)
 
 func _finish() -> void:
+	if finished:
+		return
 	finished = true
 	var bonus: int = max(0, 3000 - int(Game.play_time) * 10) + max(Game.lives, 0) * 500
 	Game.add_score(bonus)
 	Sfx.play("item", 0.0)
-	hud.show_message("FLORESTA LIBERTADA!", "Bônus %d  -  Pontos %d  -  Inimigos %d" % [bonus, Game.score, Game.kills])
 	player.set_physics_process(false)
 	player.sprite.play_anim("idle")
-	await get_tree().create_timer(5.0).timeout
-	get_tree().change_scene_to_file("res://scenes/title.tscn")
+	_show_end(true, "FLORESTA LIBERTADA!", "A Sentinela MK-I virou sucata (+%d de bônus). Próxima parada: Deserto Militar." % bonus)
+
+func _show_end(win: bool, title: String, msg: String) -> void:
+	end_screen = preload("res://scripts/end_screen.gd").new()
+	end_screen.win = win
+	end_screen.title = title
+	end_screen.message = msg
+	add_child(end_screen)

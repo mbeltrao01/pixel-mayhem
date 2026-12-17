@@ -1,7 +1,9 @@
 # Pixel Mayhem: A Última Resistência
 
 Jogo de ação e plataforma em pixel art, feito em **Godot 4.8** (GDScript).
-Resolução interna 480×270, escalada sem borrar. Exporta para web (single-threaded) e é publicado no GitHub Pages.
+Resolução interna 960×540 (a mesma do jogo original em HTML, com as mesmas medidas de fase e física), escalada sem borrar. Exporta para web (single-threaded) e é publicado no GitHub Pages.
+
+Controles: A/D ou setas mover, Espaço pular (segurar pula mais alto), W ou ↑ mirar para cima (com A/D, diagonal), S ou ↓ abaixar e, correndo, deslizar; S + Espaço desce de plataforma; J ou clique atirar; Q trocar arma; Esc pausa; F tela cheia.
 
 ## Como jogar
 

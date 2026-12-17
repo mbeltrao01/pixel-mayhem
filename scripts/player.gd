@@ -1,26 +1,27 @@
 class_name Player
 extends CharacterBody2D
-## Herói (Max ou Val). Corrida com aceleração, pulo com coyote time e buffer,
-## pulo de altura variável, agachar, atirar parado/correndo/agachado, troca de arma.
+## Herói (Max ou Val). Os números vêm do jogo original em HTML (960x540, mesma
+## resolução daqui): velocidade, aceleração, pulo, deslizar e armas iguais.
 
 signal hp_changed(hp: int)
 signal weapon_changed(name: String, ammo: int)
 signal died
 
-const SPEED := 132.0
-const ACCEL := 1100.0
-const FRICTION := 1400.0
-const AIR_ACCEL := 800.0
-const JUMP_V := 335.0
-const GRAVITY := 900.0
-const FALL_GRAVITY := 1250.0
-const MAX_FALL := 420.0
-const COYOTE := 0.1
+const SPEED := 265.0
+const ACCEL := 2400.0
+const FRICTION := 2600.0
+const SLIDE_FRICTION := 500.0
+const SLIDE_SPEED := 430.0
+const JUMP_V := 565.0       # pulo de ~106 px com o botão segurado
+const JUMP_CUT := 0.55      # soltar o pulo cedo corta a subida (pulo curto)
+const GRAVITY := 1500.0
+const MAX_FALL := 780.0
+const COYOTE := 0.11
 const JUMP_BUFFER := 0.12
 
 const WEAPONS := {
-	"fuzil": {"nome": "FUZIL", "cadencia": 0.13, "dano": 1, "vel": 380.0, "projeteis": 1, "abertura": 0.03, "som": "tiro"},
-	"escopeta": {"nome": "ESCOPETA", "cadencia": 0.45, "dano": 1, "vel": 330.0, "projeteis": 5, "abertura": 0.22, "som": "escopeta"},
+	"fuzil": {"nome": "FUZIL", "cadencia": 0.135, "dano": 1, "vel": 760.0, "projeteis": 1, "abertura": 0.02, "coice": 0.0, "som": "tiro"},
+	"escopeta": {"nome": "ESCOPETA", "cadencia": 0.43, "dano": 1, "vel": 640.0, "projeteis": 5, "abertura": 0.24, "coice": 36.0, "som": "escopeta"},
 }
 
 var facing := 1
@@ -28,16 +29,23 @@ var hp := Game.MAX_HP
 var invuln := 0.0
 var coyote := 0.0
 var jump_buf := 0.0
+var jump_held := false
 var fire_t := 0.0
 var shoot_pose_t := 0.0
+var recoil := 0.0
 var land_t := 0.0
+var slide_t := 0.0
 var crouching := false
 var dead := false
 var weapon := "fuzil"
 var shells := 0
+var has_shotgun := false
 var drop_t := 0.0
-var spawn_point := Vector2.ZERO
+var aim := Vector2.RIGHT
 var was_on_floor := true
+var mouse_fire := false
+var level_end_x := 99999.0
+var left_wall_x := 0.0
 
 var sprite: ActorSprite
 var muzzle_fx: AnimatedSprite2D
@@ -51,12 +59,13 @@ func _ready() -> void:
 	set_collision_mask_value(1, true)
 	set_collision_mask_value(4, true)
 	set_collision_mask_value(5, true)
-	floor_snap_length = 4.0
+	floor_snap_length = 3.0
+	floor_max_angle = 0.9
 	shape = CollisionShape2D.new()
 	rect = RectangleShape2D.new()
-	rect.size = Vector2(14, 38)
+	rect.size = Vector2(20, 42)
 	shape.shape = rect
-	shape.position = Vector2(2, -19)
+	shape.position = Vector2(2, -rect.size.y / 2.0)
 	add_child(shape)
 	sprite = ActorSprite.new()
 	sprite.setup(Game.hero)
@@ -71,9 +80,13 @@ func _ready() -> void:
 		sf.add_frame("default", src.get_frame_texture("fuzil", i))
 	muzzle_fx.sprite_frames = sf
 	muzzle_fx.visible = false
+	muzzle_fx.z_index = 2
 	muzzle_fx.animation_finished.connect(func(): muzzle_fx.visible = false)
-	sprite.add_child(muzzle_fx)
-	spawn_point = global_position
+	add_child(muzzle_fx)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		mouse_fire = event.pressed
 
 func _physics_process(delta: float) -> void:
 	if dead:
@@ -86,96 +99,134 @@ func _physics_process(delta: float) -> void:
 	shoot_pose_t -= delta
 	land_t -= delta
 	drop_t -= delta
+	slide_t -= delta
+	recoil = move_toward(recoil, 0.0, 40.0 * delta)
 	set_collision_mask_value(4, drop_t <= 0.0)
 
-	var dir := Input.get_axis("esquerda", "direita")
+	var left := Input.is_action_pressed("esquerda")
+	var right := Input.is_action_pressed("direita")
+	var up := Input.is_action_pressed("cima")
+	var down := Input.is_action_pressed("baixo")
 	var on_floor := is_on_floor()
-	crouching = on_floor and Input.is_action_pressed("baixo")
-	if crouching:
-		dir = 0.0
-	rect.size.y = 26.0 if crouching else 38.0
-	shape.position.y = -rect.size.y / 2.0
 
-	# movimento horizontal
-	if dir != 0.0:
-		facing = 1 if dir > 0 else -1
-		velocity.x = move_toward(velocity.x, dir * SPEED, (ACCEL if on_floor else AIR_ACCEL) * delta)
-	else:
-		velocity.x = move_toward(velocity.x, 0.0, (FRICTION if on_floor else AIR_ACCEL * 0.5) * delta)
-
-	# pulo
 	coyote = COYOTE if on_floor else coyote - delta
-	if Input.is_action_just_pressed("pular"):
+	var jump := Input.is_action_pressed("pular")
+	if jump and not jump_held:
 		jump_buf = JUMP_BUFFER
 	else:
 		jump_buf -= delta
-	if jump_buf > 0.0 and Input.is_action_pressed("baixo") and on_floor and _on_platform():
-		drop_t = 0.25
+	jump_held = jump
+
+	# baixo + pulo numa plataforma flutuante: desce através dela
+	if down and jump_buf > 0.0 and on_floor and _on_platform():
+		drop_t = 0.28
 		jump_buf = 0.0
-		position.y += 2
-	elif jump_buf > 0.0 and coyote > 0.0:
+		coyote = 0.0
+		position.y += 4
+		velocity.y = 60.0
+		set_collision_mask_value(4, false)
+
+	crouching = down and on_floor and slide_t <= 0.0 and absf(velocity.x) < 180.0
+	var max_spd := 0.0 if crouching else SPEED
+	if left and not crouching and slide_t <= 0.0:
+		velocity.x = max(velocity.x - ACCEL * delta, -max_spd)
+		facing = -1
+	elif right and not crouching and slide_t <= 0.0:
+		velocity.x = min(velocity.x + ACCEL * delta, max_spd)
+		facing = 1
+	elif on_floor:
+		var f := SLIDE_FRICTION if slide_t > 0.0 else FRICTION
+		velocity.x = move_toward(velocity.x, 0.0, f * delta)
+	# deslizar: baixo enquanto corre
+	if down and on_floor and absf(velocity.x) > 180.0 and slide_t <= 0.0 and not crouching:
+		slide_t = 0.38
+		velocity.x = facing * SLIDE_SPEED
+		Fx.spawn(get_parent(), "impacto", global_position + Vector2(-facing * 6, -2), 5, 7, 18.0).modulate = Color(1, 1, 0.9, 0.8)
+
+	if jump_buf > 0.0 and coyote > 0.0:
 		velocity.y = -JUMP_V
 		jump_buf = 0.0
 		coyote = 0.0
+		slide_t = 0.0
 		Sfx.play("pulo", -10.0)
-		sprite.play_anim("pular", true)
-	if not Input.is_action_pressed("pular") and velocity.y < -120.0:
-		velocity.y = -120.0  # pulo variável: soltar o botão corta a subida
-	var g := FALL_GRAVITY if velocity.y > 0.0 else GRAVITY
-	velocity.y = min(velocity.y + g * delta, MAX_FALL)
+	if not jump and velocity.y < -JUMP_V * JUMP_CUT:
+		velocity.y = -JUMP_V * JUMP_CUT
+	velocity.y = min(velocity.y + GRAVITY * delta, MAX_FALL)
 
+	rect.size.y = 28.0 if (crouching or slide_t > 0.0) else 42.0
+	shape.position.y = -rect.size.y / 2.0
+	var vx_before := velocity.x
 	move_and_slide()
+	_push_crates(vx_before)
+	global_position.x = clamp(global_position.x, left_wall_x + 8.0, level_end_x - 8.0)
 	if is_on_floor() and not was_on_floor:
-		land_t = 0.12
-		var dust := Fx.spawn(get_parent(), "impacto", global_position + Vector2(0, -2), 5, 7, 20.0)
-		dust.modulate = Color(1, 0.95, 0.8, 0.8)
+		land_t = 0.1
+		Fx.spawn(get_parent(), "impacto", global_position + Vector2(0, -2), 5, 7, 20.0).modulate = Color(1, 0.95, 0.8, 0.8)
 	was_on_floor = is_on_floor()
-	if is_on_floor():
-		spawn_point = global_position
 
-	# tiro
+	# mira: cima (reto ou diagonal se andando), baixo só no ar
+	var dx := float(facing)
+	var dy := 0.0
+	if up:
+		dy = -1.0
+		dx = float(facing) if (left or right) else 0.0
+	elif down and not is_on_floor():
+		dy = 1.0
+		dx = float(facing) if (left or right) else 0.0
+	aim = Vector2(dx, dy).normalized()
+
 	if Input.is_action_just_pressed("trocar_arma"):
 		swap_weapon()
-	if Input.is_action_pressed("atirar") and fire_t <= 0.0:
+	if (Input.is_action_pressed("atirar") or mouse_fire) and fire_t <= 0.0:
 		_shoot()
 
 	sprite.face(facing)
+	sprite.position.x = -recoil * facing
 	_animate()
 
-	if global_position.y > 330.0:
+	if global_position.y > 640.0:
 		_fell_in_pit()
 
-func _on_platform() -> bool:
+func _push_crates(vx: float) -> void:
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
 		var col := c.get_collider()
+		if col is Crate and absf(c.get_normal().x) > 0.5:
+			var dir := -signf(c.get_normal().x)
+			(col as Crate).push(dir, maxf(170.0, absf(vx) + 90.0))
+
+func _on_platform() -> bool:
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i).get_collider()
 		if col is CollisionObject2D and (col as CollisionObject2D).get_collision_layer_value(4):
 			return true
 	return false
 
 func _animate() -> void:
-	if not is_on_floor():
-		if velocity.y < -120.0:
-			_set_frame("pular", 0)
-		elif velocity.y < 80.0:
-			_set_frame("pular", 1)
-		else:
-			_set_frame("pular", 2)
+	sprite.speed_scale = 1.0
+	if slide_t > 0.0:
+		_set_frame("atirar", 2)
 		return
-	if land_t > 0.0:
+	# no ar: pose de passada com a arma apontada para frente (os quadros de pulo
+	# das folhas soltam a arma, o que ficava estranho no meio do tiroteio)
+	if not is_on_floor():
+		var rise := 4 if Game.hero == "max" else 3
+		var fall := 1 if Game.hero == "max" else 0
+		_set_frame("correr", rise if velocity.y < 0.0 else fall)
+		return
+	if land_t > 0.0 and Game.hero == "max":
 		_set_frame("pular", 3)
 		return
 	if crouching:
 		_set_frame("atirar", 2)
 		return
-	if abs(velocity.x) > 10.0:
+	if absf(velocity.x) > 20.0:
 		sprite.play_anim("correr")
-		sprite.speed_scale = clamp(abs(velocity.x) / SPEED, 0.5, 1.0)
+		# ritmo da corrida acompanha a velocidade (como no original)
+		sprite.speed_scale = clamp(absf(velocity.x) / SPEED, 0.45, 1.0)
 		return
-	sprite.speed_scale = 1.0
 	if shoot_pose_t > 0.0:
-		# alterna os dois quadros de tiro em pé (com clarão do próprio desenho)
-		_set_frame("atirar", 0 if int(shoot_pose_t * 30.0) % 2 == 0 else 3)
+		_set_frame("atirar", 0)
 		return
 	sprite.play_anim("idle")
 
@@ -185,59 +236,76 @@ func _set_frame(anim: String, f: int) -> void:
 	sprite.frame = min(f, sprite.sprite_frames.get_frame_count(anim) - 1)
 
 func _muzzle_local() -> Vector2:
-	if crouching:
-		return Vector2(22, -21)
-	if not is_on_floor():
-		return Vector2(18, -30)
-	if abs(velocity.x) > 10.0:
-		return Vector2(22, -27)
-	return Vector2(24, -30)
+	if aim.y < -0.9:
+		return Vector2(2, -46)
+	if aim.y > 0.9:
+		return Vector2(2, 0)
+	var base := Vector2(24, -30)
+	if crouching or slide_t > 0.0:
+		base = Vector2(22, -21)
+	elif not is_on_floor():
+		base = Vector2(18, -30)
+	elif absf(velocity.x) > 20.0:
+		base = Vector2(22, -27)
+	if aim.y != 0.0:
+		base += Vector2(-6, aim.y * 12.0)
+	return base
 
 func _shoot() -> void:
+	if weapon == "escopeta" and shells <= 0:
+		weapon = "fuzil"
+		weapon_changed.emit(WEAPONS[weapon]["nome"], shells)
 	var w: Dictionary = WEAPONS[weapon]
 	fire_t = w["cadencia"]
-	shoot_pose_t = 0.25
+	shoot_pose_t = 0.3
 	var m := _muzzle_local()
 	var origin := global_position + Vector2(m.x * facing, m.y)
+	var base_ang := aim.angle()
 	for i in int(w["projeteis"]):
 		var b := Bullet.new()
-		var ang := randf_range(-w["abertura"], w["abertura"])
-		if int(w["projeteis"]) > 1:
-			ang = lerp(-w["abertura"], w["abertura"], float(i) / float(int(w["projeteis"]) - 1))
-		b.velocity = Vector2(facing, 0).rotated(ang * facing) * w["vel"]
+		var ang: float = base_ang + randf_range(-1.0, 1.0) * float(w["abertura"])
+		b.velocity = Vector2.RIGHT.rotated(ang) * float(w["vel"])
 		b.damage = w["dano"]
-		b.life = 1.1 if weapon == "fuzil" else 0.45
+		b.life = 0.9
 		b.position = origin
 		get_parent().add_child(b)
 	Sfx.play(w["som"], -8.0)
-	# clarão desenhado quando o quadro não tem o seu próprio
-	if abs(velocity.x) > 10.0 or not is_on_floor() or crouching:
-		muzzle_fx.position = Vector2(m.x + 6, m.y)
+	recoil = 1.5
+	# clarão na boca da arma, quando o quadro não traz o seu
+	var drawn_flash := is_on_floor() and absf(velocity.x) <= 20.0 and not crouching and slide_t <= 0.0 and aim.y == 0.0
+	if not drawn_flash:
+		muzzle_fx.position = Vector2((m.x + 5) * facing, m.y)
+		muzzle_fx.rotation = aim.angle() if facing > 0 or aim.x != 0.0 else aim.angle()
+		muzzle_fx.flip_h = false
 		muzzle_fx.visible = true
 		muzzle_fx.play("default")
 		muzzle_fx.frame = 0
-	# cápsula ejetada
 	var casing := Fx.spawn(get_parent(), "fuzil", global_position + Vector2((m.x - 12) * facing, m.y - 2), 7, 7, 8.0)
 	var tw := casing.create_tween()
 	tw.tween_property(casing, "position", casing.position + Vector2(-10 * facing, -8), 0.12)
 	tw.tween_property(casing, "position", casing.position + Vector2(-16 * facing, 14), 0.2)
 	if weapon == "escopeta":
 		shells -= 1
+		velocity.x -= facing * float(w["coice"])
 		get_tree().call_group("camera", "shake", 2.5)
-		if shells <= 0:
-			weapon = "fuzil"
 		weapon_changed.emit(WEAPONS[weapon]["nome"], shells)
 
 func swap_weapon() -> void:
-	if weapon == "fuzil" and shells > 0:
+	if weapon == "fuzil" and has_shotgun and shells > 0:
 		weapon = "escopeta"
 	else:
 		weapon = "fuzil"
 	weapon_changed.emit(WEAPONS[weapon]["nome"], shells)
 
-func give_shells(n: int) -> void:
+func give_shotgun(n: int) -> void:
+	has_shotgun = true
 	shells += n
 	weapon = "escopeta"
+	weapon_changed.emit(WEAPONS[weapon]["nome"], shells)
+
+func give_shells(n: int) -> void:
+	shells += n
+	has_shotgun = true
 	weapon_changed.emit(WEAPONS[weapon]["nome"], shells)
 
 func heal(n: int) -> void:
@@ -248,12 +316,12 @@ func take_damage(dmg: int, from_pos := Vector2.ZERO, _dir := Vector2.ZERO) -> vo
 	if dead or invuln > 0.0:
 		return
 	hp -= dmg
-	invuln = 1.0
+	invuln = 0.9
 	Sfx.play("dano", -6.0)
 	get_tree().call_group("camera", "shake", 4.0)
 	sprite.flash_white(sprite, 0.08)
-	var k := -1.0 if from_pos.x > global_position.x else 1.0
-	velocity = Vector2(k * 140.0, -180.0)
+	var away := 1.0 if global_position.x > from_pos.x else -1.0
+	velocity = Vector2(away * 160.0, -220.0)
 	hp_changed.emit(hp)
 	if hp <= 0:
 		_die()
@@ -261,30 +329,30 @@ func take_damage(dmg: int, from_pos := Vector2.ZERO, _dir := Vector2.ZERO) -> vo
 func _fell_in_pit() -> void:
 	if dead:
 		return
-	hp = 0
-	hp_changed.emit(hp)
-	_die()
+	dead = true
+	died.emit()
 
 func _die() -> void:
 	dead = true
-	velocity = Vector2(-facing * 60.0, -220.0)
+	velocity = Vector2(-facing * 100.0, -360.0)
 	sprite.play_anim("pular")
 	sprite.pause()
 	sprite.frame = 1
-	sprite.rotation = -0.4 * facing
+	sprite.rotation = -0.5 * facing
 	set_collision_mask_value(1, false)
 	set_collision_mask_value(4, false)
 	set_collision_mask_value(5, false)
-	await get_tree().create_timer(1.2).timeout
+	Fx.spawn(get_parent(), "explosao", global_position + Vector2(0, -20), 0, 4, 20.0)
+	await get_tree().create_timer(0.9).timeout
 	died.emit()
 
-func respawn(at: Vector2) -> void:
+func respawn(at: Vector2, min_hp := Game.MAX_HP) -> void:
 	dead = false
 	sprite.rotation = 0.0
 	global_position = at
 	velocity = Vector2.ZERO
-	hp = Game.MAX_HP
-	invuln = 2.0
+	hp = max(hp, min_hp) if hp > 0 else Game.MAX_HP
+	invuln = 1.5
 	set_collision_mask_value(1, true)
 	set_collision_mask_value(4, true)
 	set_collision_mask_value(5, true)

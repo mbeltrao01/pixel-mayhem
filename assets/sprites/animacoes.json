@@ -277,5 +277,86 @@
   "fps": 12,
   "anchor_x": 38,
   "loop": true
+ },
+ "sentinela/idle": {
+  "arquivo": "spritesheets/sentinela_idle.png",
+  "frame_w": 124,
+  "frame_h": 101,
+  "frames": 4,
+  "fps": 6,
+  "anchor_x": 48,
+  "loop": true
+ },
+ "sentinela/charge": {
+  "arquivo": "spritesheets/sentinela_charge.png",
+  "frame_w": 148,
+  "frame_h": 112,
+  "frames": 6,
+  "fps": 12,
+  "anchor_x": 48,
+  "loop": true
+ },
+ "sentinela/shoot": {
+  "arquivo": "spritesheets/sentinela_shoot.png",
+  "frame_w": 164,
+  "frame_h": 100,
+  "frames": 4,
+  "fps": 14,
+  "anchor_x": 48,
+  "loop": true
+ },
+ "sentinela/stomp": {
+  "arquivo": "spritesheets/sentinela_stomp.png",
+  "frame_w": 134,
+  "frame_h": 110,
+  "frames": 7,
+  "fps": 12,
+  "anchor_x": 53,
+  "loop": false
+ },
+ "sentinela/hurt": {
+  "arquivo": "spritesheets/sentinela_hurt.png",
+  "frame_w": 124,
+  "frame_h": 100,
+  "frames": 2,
+  "fps": 12,
+  "anchor_x": 48,
+  "loop": false
+ },
+ "sentinela/destroy": {
+  "arquivo": "spritesheets/sentinela_destroy.png",
+  "frame_w": 164,
+  "frame_h": 140,
+  "frames": 18,
+  "fps": 12,
+  "anchor_x": 68,
+  "loop": false
+ },
+ "torreta/idle": {
+  "arquivo": "spritesheets/torreta_idle.png",
+  "frame_w": 64,
+  "frame_h": 43,
+  "frames": 1,
+  "fps": 1,
+  "anchor_x": 33,
+  "loop": true
+ },
+ "torreta/atirar": {
+  "arquivo": "spritesheets/torreta_atirar.png",
+  "frame_w": 67,
+  "frame_h": 46,
+  "frames": 2,
+  "fps": 10,
+  "anchor_x": 36,
+  "loop": false
+ },
+ "torreta/morrer": {
+  "arquivo": "spritesheets/torreta_morrer.png",
+  "frame_w": 66,
+  "frame_h": 28,
+  "frames": 1,
+  "fps": 1,
+  "anchor_x": 29,
+  "loop": false
  }
 }

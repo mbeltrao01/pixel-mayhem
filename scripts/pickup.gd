@@ -13,6 +13,8 @@ const DATA := {
 	"moeda": {"arquivo": "res://assets/items/coin.png", "w": 17},
 	"kit": {"arquivo": "res://assets/items/medkit.png", "w": 20},
 	"municao": {"arquivo": "res://assets/items/ammo.png", "w": 23},
+	"vida": {"arquivo": "res://assets/items/life.png", "w": 20},
+	"escopeta": {"arquivo": "res://assets/items/escopeta.png", "w": 37},
 }
 
 func _ready() -> void:
@@ -20,7 +22,7 @@ func _ready() -> void:
 	set_collision_mask_value(2, true)
 	var cs := CollisionShape2D.new()
 	var r := RectangleShape2D.new()
-	r.size = Vector2(16, 16)
+	r.size = Vector2(26, 30)
 	cs.shape = r
 	add_child(cs)
 	sprite = AnimatedSprite2D.new()
@@ -55,14 +57,28 @@ func _on_body(b: Node) -> void:
 	match kind:
 		"moeda":
 			Game.coins += 1
-			Game.add_score(50)
+			Game.add_score(100)
 			Sfx.play("moeda", -8.0)
 		"kit":
-			p.heal(2)
+			p.heal(40)
+			Game.add_score(50)
+			FloatText.spawn(get_parent(), "+40 HP", global_position, Color(0.4, 1.0, 0.35))
 			Sfx.play("item", -6.0)
 		"municao":
-			p.give_shells(20)
+			p.give_shells(12)
+			Game.add_score(50)
+			FloatText.spawn(get_parent(), "+12 CARTUCHOS", global_position, Color(1.0, 0.86, 0.3))
 			Sfx.play("item", -6.0)
+		"vida":
+			Game.lives += 1
+			Game.add_score(300)
+			FloatText.spawn(get_parent(), "VIDA EXTRA!", global_position, Color(0.4, 1.0, 0.35))
+			Sfx.play("item", -3.0)
+		"escopeta":
+			p.give_shotgun(24)
+			Game.add_score(200)
+			FloatText.spawn(get_parent(), "ESCOPETA! +24", global_position, Color(1.0, 0.86, 0.3))
+			Sfx.play("item", -3.0)
 	queue_free()
 
 static func placed(kind_name: String, pos: Vector2) -> Pickup:

@@ -37,10 +37,18 @@ func _physics_process(_d: float) -> void:
 	# pula buracos e de vez em quando
 	var x := p.global_position.x
 	var near_pit := false
-	for seg in level.GROUND:
-		if x > seg[1] - 22 and x < seg[1]:
+	for pit in level.pits:
+		if x > pit["x"] - 40 and x < pit["x"] - 4:
 			near_pit = true
-	if (near_pit or frame % 150 == 0) and not Input.is_action_pressed("pular") and p.is_on_floor():
+	# na arena: anda para a esquerda e direita e pula os ataques
+	if level.boss_started:
+		Input.action_release("direita")
+		if (frame / 120) % 2 == 0:
+			Input.action_press("esquerda")
+		else:
+			Input.action_release("esquerda")
+			Input.action_press("direita")
+	if (near_pit or frame % 70 == 0) and not Input.is_action_pressed("pular") and p.is_on_floor():
 		Input.action_press("pular")
 	elif Input.is_action_pressed("pular") and p.velocity.y > 0.0:
 		Input.action_release("pular")
@@ -48,7 +56,7 @@ func _physics_process(_d: float) -> void:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png("%s/f%05d.png" % [out_dir, frame])
 		print("frame ", frame, " x=", int(x), " hp=", p.hp, " vidas=", Game.lives, " pontos=", Game.score)
-	if frame > 2400 or level.finished and frame % 90 == 45:
+	if frame > 6000 or level.finished and frame % 90 == 45:
 		if level.finished:
 			print("FASE CONCLUIDA em ", frame)
 		get_tree().quit()

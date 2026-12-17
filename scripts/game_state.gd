@@ -2,7 +2,7 @@ extends Node
 ## Estado global: personagem escolhido, pontuação, vidas e mapa de controles.
 
 const MAX_LIVES := 3
-const MAX_HP := 5
+const MAX_HP := 100
 
 var hero := "max"          # "max" ou "val"
 var score := 0
@@ -14,6 +14,12 @@ var play_time := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_inputs()
+
+func _unhandled_input(event: InputEvent) -> void:
+	# F11 ou F: tela cheia
+	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_F11 or event.physical_keycode == KEY_F):
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 func new_run() -> void:
 	score = 0
