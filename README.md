@@ -28,7 +28,7 @@ assets/        sprites (tiras de quadros + animacoes.json), cenário, itens, HUD
 scenes/        title.tscn (escolha Max/Val) e level_1.tscn (Mundo 1: Floresta Perdida)
 scripts/       jogador, inimigos, projéteis, efeitos, caixotes/barris, itens, câmera, HUD
 tests/         teste automático que joga a fase e salva capturas de tela
-legacy/        a versão antiga em HTML (também guardada na tag v0-html)
+legacy/        a versão antiga em HTML (também guardada no branch v0-html)
 ```
 
 As animações são carregadas de `assets/sprites/animacoes.json`: cada entrada diz o arquivo, o tamanho do quadro,
