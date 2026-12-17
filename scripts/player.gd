@@ -7,11 +7,13 @@ signal hp_changed(hp: int)
 signal weapon_changed(name: String, ammo: int)
 signal died
 
-const SPEED := 265.0
-const ACCEL := 2400.0
-const FRICTION := 2600.0
-const SLIDE_FRICTION := 500.0
-const SLIDE_SPEED := 430.0
+const SPEED := 210.0        # mais lento que o original (265), a pedido do Mario
+const ACCEL := 1500.0
+const FRICTION := 2000.0
+const SLIDE_FRICTION := 1100.0
+const SLIDE_SPEED := 330.0
+const SLIDE_TIME := 0.3
+const SLIDE_COOLDOWN := 0.45
 const JUMP_V := 565.0       # pulo de ~106 px com o botão segurado
 const JUMP_CUT := 0.55      # soltar o pulo cedo corta a subida (pulo curto)
 const GRAVITY := 1500.0
@@ -44,6 +46,8 @@ var drop_t := 0.0
 var aim := Vector2.RIGHT
 var was_on_floor := true
 var mouse_fire := false
+var slide_cd := 0.0
+var down_held := false
 var level_end_x := 99999.0
 var left_wall_x := 0.0
 
@@ -84,7 +88,8 @@ func _ready() -> void:
 	muzzle_fx.animation_finished.connect(func(): muzzle_fx.visible = false)
 	add_child(muzzle_fx)
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	# _input (e não _unhandled_input): nenhum elemento de tela engole o clique
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		mouse_fire = event.pressed
 
@@ -100,6 +105,7 @@ func _physics_process(delta: float) -> void:
 	land_t -= delta
 	drop_t -= delta
 	slide_t -= delta
+	slide_cd -= delta
 	recoil = move_toward(recoil, 0.0, 40.0 * delta)
 	set_collision_mask_value(4, drop_t <= 0.0)
 
@@ -126,7 +132,9 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 60.0
 		set_collision_mask_value(4, false)
 
-	crouching = down and on_floor and slide_t <= 0.0 and absf(velocity.x) < 180.0
+	var down_pressed := down and not down_held
+	down_held = down
+	crouching = down and on_floor and slide_t <= 0.0 and (absf(velocity.x) < 120.0 or not down_pressed)
 	var max_spd := 0.0 if crouching else SPEED
 	if left and not crouching and slide_t <= 0.0:
 		velocity.x = max(velocity.x - ACCEL * delta, -max_spd)
@@ -137,9 +145,11 @@ func _physics_process(delta: float) -> void:
 	elif on_floor:
 		var f := SLIDE_FRICTION if slide_t > 0.0 else FRICTION
 		velocity.x = move_toward(velocity.x, 0.0, f * delta)
-	# deslizar: baixo enquanto corre
-	if down and on_floor and absf(velocity.x) > 180.0 and slide_t <= 0.0 and not crouching:
-		slide_t = 0.38
+	# deslizar: apertar baixo enquanto corre. Uma vez por toque, com recarga,
+	# e termina agachado se o botão continuar apertado (antes encadeava sem fim)
+	if down_pressed and on_floor and absf(velocity.x) > 120.0 and slide_t <= 0.0 and slide_cd <= 0.0:
+		slide_t = SLIDE_TIME
+		slide_cd = SLIDE_TIME + SLIDE_COOLDOWN
 		velocity.x = facing * SLIDE_SPEED
 		Fx.spawn(get_parent(), "impacto", global_position + Vector2(-facing * 6, -2), 5, 7, 18.0).modulate = Color(1, 1, 0.9, 0.8)
 
@@ -177,7 +187,7 @@ func _physics_process(delta: float) -> void:
 
 	if Input.is_action_just_pressed("trocar_arma"):
 		swap_weapon()
-	if (Input.is_action_pressed("atirar") or mouse_fire) and fire_t <= 0.0:
+	if (Input.is_action_pressed("atirar") or mouse_fire or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) and fire_t <= 0.0:
 		_shoot()
 
 	sprite.face(facing)
@@ -205,8 +215,10 @@ func _on_platform() -> bool:
 func _animate() -> void:
 	sprite.speed_scale = 1.0
 	if slide_t > 0.0:
-		_set_frame("atirar", 2)
+		_crouch_frame()
+		sprite.rotation = 0.12 * facing
 		return
+	sprite.rotation = 0.0
 	# no ar: pose de passada com a arma apontada para frente (os quadros de pulo
 	# das folhas soltam a arma, o que ficava estranho no meio do tiroteio)
 	if not is_on_floor():
@@ -218,7 +230,7 @@ func _animate() -> void:
 		_set_frame("pular", 3)
 		return
 	if crouching:
-		_set_frame("atirar", 2)
+		_crouch_frame()
 		return
 	if absf(velocity.x) > 20.0:
 		sprite.play_anim("correr")
@@ -229,6 +241,12 @@ func _animate() -> void:
 		_set_frame("atirar", 0)
 		return
 	sprite.play_anim("idle")
+
+func _crouch_frame() -> void:
+	if Game.hero == "val":
+		_set_frame("agachar", 0)
+	else:
+		_set_frame("atirar", 2)
 
 func _set_frame(anim: String, f: int) -> void:
 	sprite.play_anim(anim)

@@ -57,10 +57,10 @@ func _ready() -> void:
 
 func _make_layout() -> void:
 	pits = [
-		{"x": randi_range(980, 1070), "w": randi_range(124, 148)},
-		{"x": randi_range(2030, 2120), "w": randi_range(126, 150)},
-		{"x": randi_range(3080, 3170), "w": randi_range(118, 142)},
-		{"x": randi_range(4070, 4140), "w": randi_range(124, 140)},
+		{"x": randi_range(980, 1070), "w": randi_range(110, 130)},
+		{"x": randi_range(2030, 2120), "w": randi_range(112, 132)},
+		{"x": randi_range(3080, 3170), "w": randi_range(106, 126)},
+		{"x": randi_range(4070, 4140), "w": randi_range(110, 126)},
 	]
 	var cursor := -40.0
 	for p in pits:
@@ -131,6 +131,7 @@ func _build_background() -> void:
 	sky_layer.layer = -10
 	add_child(sky_layer)
 	var sky := TextureRect.new()
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var g := Gradient.new()
 	g.set_color(0, Color(0.03, 0.03, 0.09))
 	g.set_color(1, Color(0.13, 0.1, 0.2))
@@ -145,6 +146,7 @@ func _build_background() -> void:
 	sky.stretch_mode = TextureRect.STRETCH_SCALE
 	sky_layer.add_child(sky)
 	sky_flash = ColorRect.new()
+	sky_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sky_flash.color = Color(0.75, 0.8, 1.0, 0.0)
 	sky_flash.size = Vector2(960, 540)
 	bolt = Line2D.new()
@@ -233,6 +235,9 @@ func _build_background() -> void:
 	wf.z_index = -12
 	wf.modulate = Color(0.55, 0.6, 0.78)
 	add_child(wf)
+	# esticada até o alto da tela: a água cai do penhasco, não do nada
+	wf.scale = Vector2(2, 3.4)
+	wf.position.y = GROUND_Y + 30 - 150 * 3.4
 	# palmeiras balançando, em chão firme
 	var x := 40.0
 	while x < WORLD_W:
@@ -285,6 +290,7 @@ func _build_ground() -> void:
 		# borda escura nas laterais do buraco (lê como abismo, sem placa)
 		for edge in [x0, x1]:
 			var ink := ColorRect.new()
+			ink.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ink.color = Hazards.INK
 			ink.position = Vector2(edge - 2, GROUND_Y - 2)
 			ink.size = Vector2(4, 60)
@@ -293,6 +299,7 @@ func _build_ground() -> void:
 	# fundo dos buracos: escuridão com água lá embaixo
 	for p in pits:
 		var hole := ColorRect.new()
+		hole.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hole.color = Color(0.02, 0.02, 0.06)
 		hole.position = Vector2(p["x"], GROUND_Y + 8)
 		hole.size = Vector2(p["w"], 40)
@@ -347,6 +354,7 @@ func _one_way(x: float, y: float, w: float, kind: String) -> void:
 			var grass: Texture2D = preload("res://assets/tiles/grass_s.png")
 			var tint := Color.WHITE if kind == "grass" else Color(0.72, 0.78, 0.95)
 			var ink := ColorRect.new()
+			ink.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ink.color = Hazards.INK
 			ink.position = Vector2(x - 1, y - 4)
 			ink.size = Vector2(w + 2, 21)
@@ -357,48 +365,41 @@ func _one_way(x: float, y: float, w: float, kind: String) -> void:
 			_tiled(grass, Rect2(x, y - 4, w, 12), -1, tint)
 
 func _build_hazards() -> void:
-	var pool := [660, 920, 1420, 1880, 2560, 2820, 3420, 3620]
-	pool.shuffle()
-	for sx in pool.slice(0, 2):
-		Hazards.spikes(self, float(sx), GROUND_Y)
+	# espinhos embaixo de uma plataforma baixa: o caminho certo é por cima dela
+	var spots := floats.filter(func(f): return f["kind"] != "wood" and f["y"] > 400 and not _near_flag(f["x"] + f["w"] / 2.0) and not _in_pit(f["x"] - 20) and not _in_pit(f["x"] + f["w"] + 20))
+	spots.shuffle()
+	for f in spots.slice(0, 2):
+		Hazards.spikes(self, roundf(f["x"] + f["w"] / 2.0 - 28), GROUND_Y)
 	for fx in [1580.0, 2880.0, minf(arena_start + 42.0, 4345.0)]:
-		var f := Hazards.Flag.new()
-		f.position = Vector2(fx, GROUND_Y)
-		f.z_index = -3
-		add_child(f)
-		flags.append(f)
+		var fl := Hazards.Flag.new()
+		fl.position = Vector2(fx, GROUND_Y)
+		fl.z_index = -3
+		add_child(fl)
+		flags.append(fl)
 
 # ---------------------------------------------------------------- itens
 
 func _build_items() -> void:
+	# moedas em fileira sobre as plataformas: mostram o caminho de cima
 	for f in floats:
 		if randf() < 0.82:
-			_coin_row(f["x"] + 22, f["y"] - 24, 3)
-	for gx in [560, 2400, 3500, 4600]:
-		if randf() < 0.8:
-			var x := float(gx + randi_range(-70, 70))
-			if not _in_pit(x) and not _in_pit(x + 60):
-				_coin_row(x, GROUND_Y - 18, 3)
-	var p0: Dictionary = pits[0]
-	_coin_row(p0["x"] + p0["w"] / 2.0 - 36, 440, 3)
-	# escopeta numa plataforma alta do dossel
+			_coin_row(f["x"] + f["w"] / 2.0 - 30, f["y"] - 24, 3)
+	# arco de moedas sobre cada buraco, no desenho do pulo
+	for p in pits:
+		var x0: float = p["x"] - 30
+		var x1: float = p["x"] + p["w"] + 30
+		for i in 5:
+			var u := i / 4.0
+			add_child(Pickup.placed("moeda", Vector2(lerpf(x0, x1, u), GROUND_Y - 40 - 70.0 * 4.0 * u * (1.0 - u))))
+	# escopeta numa plataforma alta do dossel, como prêmio de quem sobe
 	var high := floats.filter(func(f): return f["x"] > 1200 and f["x"] < 2080 and f["y"] < 375)
 	var sg: Dictionary = high.pick_random() if high.size() > 0 else floats[mini(4, floats.size() - 1)]
 	_item("escopeta", sg["x"] + sg["w"] / 2.0, sg["y"] - 14)
-	if randf() < 0.6:
-		var f: Dictionary = floats.pick_random()
-		_item("municao", f["x"] + 30, f["y"] - 14)
-	else:
-		_item("municao", randf_range(2480, 2620), GROUND_Y - 14)
-	_item("municao", randf_range(3520, 3660), GROUND_Y - 14)
-	var hp_plats := floats.filter(func(f): return f["y"] < 375)
-	if hp_plats.size() > 0 and randf() < 0.5:
+	# um kit no alto de um módulo (recompensa) e outro antes da arena
+	var hp_plats := floats.filter(func(f): return f["y"] < 300 and f["kind"] != "wood")
+	if hp_plats.size() > 0:
 		var h: Dictionary = hp_plats.pick_random()
 		_item("kit", h["x"] + h["w"] / 2.0, h["y"] - 14)
-	else:
-		_item("kit", randf_range(1820, 1920), GROUND_Y - 14)
-	_item("kit", 2990, GROUND_Y - 14)
-	_item("kit", 4505, GROUND_Y - 14)
 	# vida extra no topo da torre
 	var tower := floats.filter(func(f): return f["kind"] == "wood" and f["x"] > 3400)
 	tower.sort_custom(func(a, b): return a["y"] < b["y"])
@@ -438,48 +439,77 @@ func _build_player() -> void:
 # ---------------------------------------------------------------- inimigos
 
 func _build_enemies() -> void:
-	# trecho 1 (entrada)
-	_soldier(_safe_x(620, 820), randi_range(70, 110))
+	# postos inimigos: saco de areia na frente, soldado atrás, barril ao lado e
+	# caixotes de suprimento (que guardam munição e kit). Atirar no barril
+	# explode o posto inteiro.
+	_outpost(_safe_span(620, 820, 200), "municao")
+	_outpost(_safe_span(1640, 1820, 200), "kit")
+	_outpost(_safe_span(2320, 2520, 200), "municao")
+	_outpost(_safe_span(3420, 3600, 200), "kit")
+	# patrulhas soltas em campo aberto
+	_soldier(_safe_x(1240, 1420), randi_range(80, 110))
+	_soldier(_safe_x(3000, 3160), randi_range(70, 100))
+	_spawn("cachorro", Vector2(_safe_x(1300, 1500), GROUND_Y))
+	_spawn("blindado", Vector2(_safe_x(3700, 3900), GROUND_Y))
+	# drones pairando sobre os trechos abertos
 	if randf() < 0.5:
 		_drone(randf_range(780, 980), randf_range(345, 395))
-	# trecho 2 (dossel)
-	_soldier(_safe_x(1240, 1420), randi_range(80, 110))
-	_soldier(_safe_x(1640, 1820), randi_range(70, 100))
 	_drone(randf_range(1420, 1680), randf_range(335, 390))
-	_spawn("cachorro", Vector2(_safe_x(1300, 1500), GROUND_Y))
-	# trecho 3 (pós-cachoeira)
-	_soldier(_safe_x(2320, 2520), randi_range(80, 110))
-	var plat_t := floats.filter(func(f): return f["x"] > 2300 and f["x"] < 3120 and f["y"] < 375)
-	if plat_t.size() > 0 and randf() < 0.7:
-		var pt: Dictionary = plat_t.pick_random()
-		_spawn("torreta", Vector2(pt["x"] + pt["w"] / 2.0, pt["y"]))
-	else:
-		_spawn("torreta", Vector2(_safe_x(2520, 2680), GROUND_Y))
-	# trecho 4 (ruínas)
-	_soldier(_safe_x(3000, 3160), randi_range(70, 100))
-	_soldier(_safe_x(3420, 3600), randi_range(80, 110))
 	_drone(randf_range(2760, 2920), randf_range(340, 390))
 	_drone(randf_range(3600, 3760), randf_range(345, 395))
-	_soldier(_safe_x(3280, 3380), 60)
-	_spawn("blindado", Vector2(_safe_x(3700, 3900), GROUND_Y))
-	# torre: robô num andaime do meio
+	# torretas: no alto de uma plataforma (com base de metal) ou num bunker de sacos
+	var plat_t := floats.filter(func(f): return f["x"] > 2300 and f["x"] < 3120 and f["y"] < 375)
+	if plat_t.size() > 0:
+		var pt: Dictionary = plat_t.pick_random()
+		_plat_turret(pt)
+	else:
+		_bunker_turret(_safe_span(2560, 2700, 60))
 	var tower := floats.filter(func(f): return f["kind"] == "wood" and f["x"] > 3400)
 	tower.sort_custom(func(a, b): return a["y"] < b["y"])
 	if tower.size() > 1:
-		_spawn("torreta", Vector2(tower[1]["x"] + tower[1]["w"] / 2.0, tower[1]["y"]))
-	_spawn("torreta", Vector2(_safe_x(1920, 2020), GROUND_Y))
-	_spawn("torreta", Vector2(_safe_x(3720, 3840), GROUND_Y))
-	# caixotes e barris em chão firme
-	_crate_cluster(_safe_x(360, 520))
-	if randf() < 0.7:
-		_crate(Vector2(_safe_x(1560, 1700), GROUND_Y))
-	_crate_cluster(_safe_x(2740, 2880))
-	_crate(Vector2(_safe_x(3320, 3440), GROUND_Y))
-	for r in [[700, 820], [2380, 2500], [3420, 3520], [4520, 4640]]:
-		var b := Prop.new()
-		b.kind = "barril"
-		b.position = Vector2(roundf(randf_range(r[0], r[1])), GROUND_Y)
-		add_child(b)
+		_plat_turret(tower[1])
+	_bunker_turret(_safe_span(1920, 2010, 60))
+	_bunker_turret(_safe_span(3720, 3840, 60))
+	# caixote de suprimento antes da arena: último kit
+	var last := _crate(Vector2(float(pits[3]["x"]) - 60.0, GROUND_Y))
+	last.drop = "kit"
+
+## Posto inimigo começando em x (voltado para quem chega pela esquerda).
+func _outpost(x: float, supply: String) -> void:
+	Hazards.sandbags(self, x, GROUND_Y, 3, 2)
+	_soldier(x + 80, 30)
+	var b := Prop.new()
+	b.kind = "barril"
+	b.position = Vector2(x + 120, GROUND_Y)
+	add_child(b)
+	var c1 := _crate(Vector2(x + 150, GROUND_Y))
+	c1.drop = supply
+	_crate(Vector2(x + 180, GROUND_Y))
+	_crate(Vector2(x + 165, GROUND_Y - 29))
+
+func _plat_turret(f: Dictionary) -> void:
+	var x: float = f["x"] + f["w"] / 2.0
+	Hazards.turret_base(self, x, f["y"])
+	_spawn("torreta", Vector2(x, f["y"] - 6))
+
+func _bunker_turret(x: float) -> void:
+	Hazards.sandbags(self, x - 27, GROUND_Y, 3, 2)
+	_spawn("torreta", Vector2(x, GROUND_Y - 19))
+
+## Como _safe_x, mas garante que o trecho [x, x+span] inteiro fica em chão firme.
+func _safe_span(x0: float, x1: float, span: float) -> float:
+	for i in 12:
+		var x := roundf(randf_range(x0, x1))
+		var ok := true
+		var k := 0.0
+		while k <= span:
+			if _in_pit(x + k) or _near_flag(x + k):
+				ok = false
+				break
+			k += 20.0
+		if ok:
+			return x
+	return _safe_x(x0, x1)
 
 func _soldier(x: float, range_px: int) -> void:
 	var e := _spawn("soldado", Vector2(x, GROUND_Y))
@@ -521,16 +551,19 @@ func _build_boss() -> void:
 	gate.z_index = 2
 	for i in 3:
 		var bar := ColorRect.new()
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bar.color = Hazards.INK
 		bar.position = Vector2(i * 9 - 1, 0)
 		bar.size = Vector2(7, 140)
 		gate.add_child(bar)
 		var steel := ColorRect.new()
+		steel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		steel.color = Color(0.55, 0.6, 0.72)
 		steel.position = Vector2(i * 9, 0)
 		steel.size = Vector2(5, 138)
 		gate.add_child(steel)
 		var stripe := ColorRect.new()
+		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stripe.color = Color(1.0, 0.78, 0.2)
 		stripe.position = Vector2(i * 9, 120)
 		stripe.size = Vector2(5, 10)

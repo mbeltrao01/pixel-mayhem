@@ -38,7 +38,7 @@ func _physics_process(_d: float) -> void:
 	var x := p.global_position.x
 	var near_pit := false
 	for pit in level.pits:
-		if x > pit["x"] - 40 and x < pit["x"] - 4:
+		if x > pit["x"] - 14 and x < pit["x"] - 2:
 			near_pit = true
 	# na arena: anda para a esquerda e direita e pula os ataques
 	if level.boss_started:

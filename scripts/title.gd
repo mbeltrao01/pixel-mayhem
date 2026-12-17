@@ -11,6 +11,7 @@ var buttons: Array[Button] = []
 func _ready() -> void:
 	get_tree().paused = false
 	var sky := ColorRect.new()
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sky.color = Color(0.05, 0.05, 0.11)
 	sky.size = Vector2(960, 540)
 	add_child(sky)

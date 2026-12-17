@@ -358,5 +358,14 @@
   "fps": 1,
   "anchor_x": 29,
   "loop": false
+ },
+ "val/agachar": {
+  "arquivo": "val_agachar.png",
+  "frame_w": 34,
+  "frame_h": 41,
+  "frames": 1,
+  "fps": 1,
+  "anchor_x": 13,
+  "loop": false
  }
 }

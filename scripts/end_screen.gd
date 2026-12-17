@@ -9,6 +9,7 @@ func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var dim := ColorRect.new()
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dim.color = Color(0.03, 0.02, 0.07, 0.0)
 	dim.size = Vector2(960, 540)
 	add_child(dim)

@@ -30,6 +30,7 @@ func _ready() -> void:
 	# retrato do herói
 	var frame := _box(root, Vector2(12, 10), Vector2(52, 40), Color(0.16, 0.13, 0.25))
 	var portrait := TextureRect.new()
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var head := AtlasTexture.new()
 	var idle: AtlasTexture = AnimLib.frames_for(Game.hero).get_frame_texture("idle", 0)
 	head.atlas = idle.atlas
@@ -43,11 +44,13 @@ func _ready() -> void:
 	# barra de vida
 	hp_back = _box(root, Vector2(72, 14), Vector2(204, 18), Color(0.25, 0.08, 0.14))
 	hp_fill = ColorRect.new()
+	hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hp_fill.color = Color(0.35, 0.92, 0.3)
 	hp_fill.position = Vector2(2, 2)
 	hp_fill.size = Vector2(200, 14)
 	hp_back.add_child(hp_fill)
 	var shine := ColorRect.new()
+	shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shine.color = Color(1, 1, 1, 0.28)
 	shine.position = Vector2(2, 2)
 	shine.size = Vector2(200, 4)
@@ -84,6 +87,7 @@ func _ready() -> void:
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var bb := _box(boss_box, Vector2.ZERO, Vector2(480, 16), Color(0.2, 0.06, 0.1))
 	boss_fill = ColorRect.new()
+	boss_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_fill.color = Color(1.0, 0.35, 0.3)
 	boss_fill.position = Vector2(2, 2)
 	boss_fill.size = Vector2(476, 12)
@@ -93,12 +97,14 @@ func _ready() -> void:
 
 func _box(parent: Control, pos: Vector2, size: Vector2, fill: Color) -> ColorRect:
 	var ink := ColorRect.new()
+	ink.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ink.color = INK
 	ink.position = pos - Vector2(2, 2)
 	ink.size = size + Vector2(4, 4)
 	ink.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(ink)
 	var b := ColorRect.new()
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.color = fill
 	b.position = Vector2(2, 2)
 	b.size = size
